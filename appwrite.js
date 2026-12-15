@@ -85,26 +85,33 @@
   }
 
   async function checkAccess() {
-    try {
-      const user = await account.get();
+  let user;
 
-      status.textContent = "Вход выполнен. Проверяем доступ к товарам...";
-
-      const result = await tablesDB.listRows({
-        databaseId: DATABASE_ID,
-        tableId: TABLE_ID
-      });
-
-      status.textContent =
-        "Успешный вход! Пользователь: " +
-        user.email +
-        ". Записей в таблице: " +
-        result.rows.length;
-    } catch (error) {
-      status.textContent =
-        "Ошибка проверки доступа: " + error.message;
-    }
+  try {
+    user = await account.get();
+  } catch (error) {
+    showLogin();
+    return;
   }
 
-  checkAccess().catch(() => showLogin());
+  status.textContent = "Вход выполнен. Проверяем доступ к товарам...";
+
+  try {
+    const result = await tablesDB.listRows({
+      databaseId: DATABASE_ID,
+      tableId: TABLE_ID
+    });
+
+    status.textContent =
+      "Успешный вход! Пользователь: " +
+      user.email +
+      ". Записей в таблице: " +
+      result.rows.length;
+  } catch (error) {
+    status.textContent =
+      "Ошибка доступа к товарам: " + error.message;
+  }
+}
+
+  checkAccess();
 })();
