@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Моя мастерская</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+
+    <header>
+      <h1>Моя мастерская</h1>
+      <p>Учёт товаров и продаж</p>
+    </header>
+
+    <main>
+      <section class="summary">
+        <div class="summary-card">
+          <span>Позиций в каталоге</span>
+          <strong id="totalProducts">0</strong>
+        </div>
+        <div class="summary-card">
+          <span>Всего единиц</span>
+          <strong id="totalQuantity">0</strong>
+        </div>
+        <div class="summary-card">
+          <span>Стоимость склада</span>
+          <strong id="stockValue">0 ₽</strong>
+        </div>
+        <div class="summary-card">
+          <span>Выручка</span>
+          <strong id="totalRevenue">0 ₽</strong>
+        </div>
+      </section>
+
+      <nav class="tabs">
+        <button id="productsTab" class="tab-button active">Товары</button>
+        <button id="salesTab" class="tab-button">Продажи</button>
+      </nav>
+
+      <section class="catalog">
+        <div id="productsSection">
+          <div class="section-heading">
+            <h2>Товары</h2>
+            <button id="addProduct" class="primary-button">+ Новый товар</button>
+          </div>
+
+          <input
+          id="searchInput"
+          class="search-input"
+          type="search"
+          placeholder="Поиск по названию или категории"
+          >
+
+          <div id="productList"></div>
+        </div>
+
+        <div id="salesSection" hidden>
+          <h2>История продаж</h2>
+          <div id="salesList"></div>
+        </div>
+      </section>
+    </main>
+
+    <script src="script.js"></script>
+  </body>
+</html>
