@@ -1,25 +1,23 @@
-
 (() => {
   const status = document.createElement("div");
 
   status.style.cssText = `
     position: fixed;
-    bottom: 10px;
-    left: 10px;
-    right: 10px;
-    padding: 12px;
-    background: #eeeeea;
+    inset: 20px 12px auto;
+    padding: 18px;
+    background: white;
     color: #333;
-    border-radius: 10px;
-    z-index: 9999;
-    font-size: 14px;
+    border: 1px solid #ddd;
+    border-radius: 12px;
+    z-index: 99999;
+    font: 15px Arial;
+    box-shadow: 0 2px 12px #0002;
   `;
 
-  status.textContent = "Проверяем соединение с Appwrite...";
   document.body.appendChild(status);
 
   if (!window.Appwrite) {
-    status.textContent = "Ошибка: библиотека Appwrite не загрузилась.";
+    status.textContent = "Ошибка: Appwrite SDK не загрузился.";
     return;
   }
 
@@ -32,25 +30,81 @@
   const account = new Appwrite.Account(client);
   const tablesDB = new Appwrite.TablesDB(client);
 
+  const DATABASE_ID = "6b1fa7270028766be96f";
+  const TABLE_ID = "6b1fa78a00100564315f";
+
   window.workshopAppwrite = {
     client,
     account,
     tablesDB,
-    DATABASE_ID: "6b1fa7270028766be96f",
-    TABLE_ID: "6b1fa78a00100564315f"
+    DATABASE_ID,
+    TABLE_ID
   };
 
-  tablesDB.listRows({
-    databaseId: "6b1fa7270028766be96f",
-    tableId: "6b1fa78a00100564315f"
-  })
-  .then(result => {
-    status.textContent =
-      "Соединение с Appwrite успешно! Записей: " + result.rows.length;
-  })
-  .catch(error => {
-    console.error("Ошибка Appwrite:", error);
-    status.textContent =
-      "Ошибка подключения: " + (error.message || "Неизвестная ошибка");
-  });
+  function showLogin() {
+    status.innerHTML = `
+      <h3>Вход в «Мою мастерскую»</h3>
+      <form id="workshopLogin">
+        <p>Email</p>
+        <input id="workshopEmail" type="email"
+          required autocomplete="username"
+          style="width:100%;padding:10px;box-sizing:border-box">
+        <p>Пароль</p>
+        <input id="workshopPassword" type="password"
+          required autocomplete="current-password"
+          style="width:100%;padding:10px;box-sizing:border-box">
+        <button type="submit"
+          style="margin-top:14px;padding:12px;width:100%">
+          Войти
+        </button>
+      </form>
+      <p id="loginMessage"></p>
+    `;
+
+    document.getElementById("workshopLogin")
+      .addEventListener("submit", async event => {
+        event.preventDefault();
+
+        const email = document.getElementById("workshopEmail").value;
+        const password = document.getElementById("workshopPassword").value;
+        const message = document.getElementById("loginMessage");
+
+        message.textContent = "Выполняется вход...";
+
+        try {
+          await account.createEmailPasswordSession({
+            email,
+            password
+          });
+
+          await checkAccess();
+        } catch (error) {
+          message.textContent = "Ошибка входа: " + error.message;
+        }
+      });
+  }
+
+  async function checkAccess() {
+    try {
+      const user = await account.get();
+
+      status.textContent = "Вход выполнен. Проверяем доступ к товарам...";
+
+      const result = await tablesDB.listRows({
+        databaseId: DATABASE_ID,
+        tableId: TABLE_ID
+      });
+
+      status.textContent =
+        "Успешный вход! Пользователь: " +
+        user.email +
+        ". Записей в таблице: " +
+        result.rows.length;
+    } catch (error) {
+      status.textContent =
+        "Ошибка проверки доступа: " + error.message;
+    }
+  }
+
+  checkAccess().catch(() => showLogin());
 })();
