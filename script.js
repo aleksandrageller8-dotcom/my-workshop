@@ -775,7 +775,7 @@ async function startWorkshop() {
 
     let rows = await listAllRows();
 
-    await migrateOldData(rows);
+    //await migrateOldData(rows);
 
     await refreshData();
 
