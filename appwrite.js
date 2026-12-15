@@ -1,7 +1,25 @@
 
 (() => {
+  const status = document.createElement("div");
+
+  status.style.cssText = `
+    position: fixed;
+    bottom: 10px;
+    left: 10px;
+    right: 10px;
+    padding: 12px;
+    background: #eeeeea;
+    color: #333;
+    border-radius: 10px;
+    z-index: 9999;
+    font-size: 14px;
+  `;
+
+  status.textContent = "Проверяем соединение с Appwrite...";
+  document.body.appendChild(status);
+
   if (!window.Appwrite) {
-    console.error("Appwrite SDK не загрузился.");
+    status.textContent = "Ошибка: библиотека Appwrite не загрузилась.";
     return;
   }
 
@@ -22,5 +40,17 @@
     TABLE_ID: "6b1fa78a00100564315f"
   };
 
-  console.log("Настройки Appwrite загружены.");
+  tablesDB.listRows({
+    databaseId: "6b1fa7270028766be96f",
+    tableId: "6b1fa78a00100564315f"
+  })
+  .then(result => {
+    status.textContent =
+      "Соединение с Appwrite успешно! Записей: " + result.rows.length;
+  })
+  .catch(error => {
+    console.error("Ошибка Appwrite:", error);
+    status.textContent =
+      "Ошибка подключения: " + (error.message || "Неизвестная ошибка");
+  });
 })();
