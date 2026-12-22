@@ -1,3 +1,4 @@
+        
 (() => {
   const status = document.createElement("div");
 
@@ -29,16 +30,20 @@
 
   const account = new Appwrite.Account(client);
   const tablesDB = new Appwrite.TablesDB(client);
+  const storage = new Appwrite.Storage(client);
 
   const DATABASE_ID = "6b1fa7270028766be96f";
   const TABLE_ID = "6b1fa78a00100564315f";
+  const BUCKET_ID = "product-photos";
 
   window.workshopAppwrite = {
     client,
     account,
     tablesDB,
+    storage,
     DATABASE_ID,
-    TABLE_ID
+    TABLE_ID,
+    BUCKET_ID
   };
 
   function showLogin() {
@@ -78,6 +83,7 @@
           });
 
           await checkAccess();
+          window.location.reload();
         } catch (error) {
           message.textContent = "Ошибка входа: " + error.message;
         }
@@ -85,33 +91,34 @@
   }
 
   async function checkAccess() {
-  let user;
+    let user;
 
-  try {
-    user = await account.get();
-  } catch (error) {
-    showLogin();
-    return;
+    try {
+      user = await account.get();
+    } catch (error) {
+      showLogin();
+      return;
+    }
+
+    status.textContent = "Вход выполнен. Проверяем доступ...";
+
+    try {
+      const result = await tablesDB.listRows({
+        databaseId: DATABASE_ID,
+        tableId: TABLE_ID
+      });
+
+      status.textContent =
+        "Успешный вход! Пользователь: " +
+        user.email +
+        ". Записей в таблице: " +
+        result.rows.length;
+    } catch (error) {
+      status.textContent =
+        "Ошибка доступа к товарам: " + error.message;
+    }
   }
-
-  status.textContent = "Вход выполнен. Проверяем доступ к товарам...";
-
-  try {
-    const result = await tablesDB.listRows({
-      databaseId: DATABASE_ID,
-      tableId: TABLE_ID
-    });
-
-    status.textContent =
-      "Успешный вход! Пользователь: " +
-      user.email +
-      ". Записей в таблице: " +
-      result.rows.length;
-  } catch (error) {
-    status.textContent =
-      "Ошибка доступа к товарам: " + error.message;
-  }
-}
 
   checkAccess();
 })();
+ 
