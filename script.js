@@ -6,8 +6,14 @@ if (!aw || !aw.account || !aw.tablesDB) {
   throw new Error("Appwrite не инициализирован.");
 }
 
-const { account, tablesDB, DATABASE_ID, TABLE_ID } = aw;
-
+const {
+  account,
+  tablesDB,
+  storage,
+  DATABASE_ID,
+  TABLE_ID,
+  BUCKET_ID
+} = aw;
 const addButton = document.getElementById("addProduct");
 const productList = document.getElementById("productList");
 const searchInput = document.getElementById("searchInput");
