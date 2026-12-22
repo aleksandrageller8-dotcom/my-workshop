@@ -162,18 +162,14 @@ function isSaleRow(row) {
 function mapProduct(row) {
   const cache = photoCache();
 
-  let photo = cache[row.$id] || "";
+    let photo = "";
   const photoId = row.photo_id || "";
 
-  if (photoId && storage && BUCKET_ID) {
-    try {
-      photo = storage.getFileView({
-        bucketId: BUCKET_ID,
-        fileId: photoId
-      }).toString();
-    } catch (error) {
-      console.warn("Не удалось получить фотографию:", error);
-    }
+  if (photoId && BUCKET_ID) {
+    photo = `https://fra.cloud.appwrite.io/v1/storage/buckets/${BUCKET_ID}/files/${photoId}/view?project=6b1fa32c00114c60bb88`;
+  } else {
+    photo = cache[row.$id] || "";
+  }
   }
 
   return {
