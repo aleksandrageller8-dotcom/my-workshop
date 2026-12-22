@@ -3,17 +3,11 @@ const aw = window.workshopAppwrite;
 
 if (!aw || !aw.account || !aw.tablesDB) {
   alert("Не удалось подключиться к Appwrite. Обнови страницу.");
-  throw new Error("Appwrite не продуман.");
+  throw new Error("Appwrite не инициализирован.");
 }
 
-const {
-  аккаунт,
-  tablesDB,
-  хранилище,
-  DATABASE_ID,
-  TABLE_ID,
-  BUCKET_ID
-} = aw;
+const { account, tablesDB, DATABASE_ID, TABLE_ID } = aw;
+
 const addButton = document.getElementById("addProduct");
 const productList = document.getElementById("productList");
 const searchInput = document.getElementById("searchInput");
@@ -40,7 +34,7 @@ function photoCache() {
 }
 
 function savePhoto(id, photo) {
-  если (!photo) вернуть;
+  if (!photo) return;
   const cache = photoCache();
   cache[id] = photo;
   try {
@@ -52,11 +46,11 @@ function savePhoto(id, photo) {
 
 function safeText(value) {
   return String(value ?? "").replace(/[&<>"']/g, char => ({
-    "&": "&",
-    "<": "<",
-    ">": ">",
-    '"': """,
-    "'": "'"
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;"
   })[char]);
 }
 
@@ -83,7 +77,7 @@ function makeLegacyId(prefix, value) {
 function localProducts() {
   try {
     const data = JSON.parse(localStorage.getItem("myWorkshopProducts"));
-    вернуть Array.isArray(данные)? данные : [];
+    return Array.isArray(data) ? data : [];
   } catch {
     return [];
   }
@@ -92,7 +86,7 @@ function localProducts() {
 function localSales() {
   try {
     const data = JSON.parse(localStorage.getItem("myWorkshopSales"));
-    вернуть Array.isArray(данные)? данные : [];
+    return Array.isArray(data) ? data : [];
   } catch {
     return [];
   }
@@ -100,22 +94,22 @@ function localSales() {
 
 function productData(product) {
   return {
-    имя: String(product.name || ""),
-    категория: String(product.category || ""),
+    name: String(product.name || ""),
+    category: String(product.category || ""),
     zakup: Number(product.buyPrice || 0),
-    продажа: Число(product.sellPrice || 0),
+    prodazha: Number(product.sellPrice || 0),
     kolvo: Number(product.quantity || 0),
     product_type: product.type === "unique" ? "unique" : "ordinary",
     photo_id: "",
     record_type: "product",
     product_id: String(product.legacyId || ""),
     product_name: String(product.name || ""),
-    количество: Число(продукт.количество || 0),
+    quantity: Number(product.quantity || 0),
     unit_price: Number(product.sellPrice || 0),
     unit_cost: Number(product.buyPrice || 0),
-    Всего: 0,
-    дата: "",
-    отменено: false
+    total: 0,
+    date: "",
+    cancelled: false
   };
 }
 
@@ -126,29 +120,29 @@ function saleData(sale, productRowId) {
 
   return {
     name: String(sale.productName || "Продажа"),
-    категория: "Продажа",
+    category: "Продажа",
     zakup: unitCost,
     prodazha: unitPrice,
-    kolvo: количество,
+    kolvo: quantity,
     product_type: "sale",
     photo_id: "",
     record_type: "sale",
     product_id: String(productRowId || ""),
     product_name: String(sale.productName || ""),
-    количество,
+    quantity,
     unit_price: unitPrice,
     unit_cost: unitCost,
-    Итого: Число (продажа.Итого || цена за единицу * количество),
-    дата: String(sale.date || new Date().toISOString()),
+    total: Number(sale.total || unitPrice * quantity),
+    date: String(sale.date || new Date().toISOString()),
     cancelled: Boolean(sale.cancelled)
   };
 }
 
-асинхронная функция listAllRows() {
+async function listAllRows() {
   const result = await tablesDB.listRows({
     databaseId: DATABASE_ID,
     tableId: TABLE_ID,
-    запросы: [Appwrite.Query.limit(500)]
+    queries: [Appwrite.Query.limit(500)]
   });
 
   return result.rows || [];
@@ -163,13 +157,13 @@ function mapProduct(row) {
 
   return {
     id: row.$id,
-    имя: row.name || "",
-    категория: строка.категория || "",
-    buyPrice: Число(row.zakup || 0),
-    SellPrice: Число(строка.продажа || 0),
-    количество: Число(row.kolvo || 0),
-    тип: row.product_type === "unique" ? "unique" : "ordinary",
-    фото: cache[row.$id] || ""
+    name: row.name || "",
+    category: row.category || "",
+    buyPrice: Number(row.zakup || 0),
+    sellPrice: Number(row.prodazha || 0),
+    quantity: Number(row.kolvo || 0),
+    type: row.product_type === "unique" ? "unique" : "ordinary",
+    photo: cache[row.$id] || ""
   };
 }
 
@@ -178,16 +172,16 @@ function mapSale(row) {
     id: row.$id,
     productId: row.product_id || "",
     productName: row.product_name || row.name || "",
-    количество: Число(row.quantity || row.kolvo || 0),
+    quantity: Number(row.quantity || row.kolvo || 0),
     unitPrice: Number(row.unit_price || row.prodazha || 0),
     unitCostAtSale: Number(row.unit_cost || row.zakup || 0),
-    Итого: Число(строка.итого || 0),
-    дата: row.date || row.$createdAT,
+    total: Number(row.total || 0),
+    date: row.date || row.$createdAt,
     cancelled: Boolean(row.cancelled)
   };
 }
 
-асинхронная функция migrateOldData(rows) {
+async function migrateOldData(rows) {
   const oldProducts = localProducts();
   const oldSales = localSales();
 
@@ -203,8 +197,8 @@ function mapSale(row) {
       row.product_id && row.product_id === legacyId
     );
 
-    если (!found) {
-      найдено = productRows.find(row =>
+    if (!found) {
+      found = productRows.find(row =>
         String(row.name || "").trim().toLowerCase() ===
           String(old.name || "").trim().toLowerCase() &&
         String(row.category || "").trim().toLowerCase() ===
@@ -212,13 +206,13 @@ function mapSale(row) {
       );
     }
 
-    если (найден) {
+    if (found) {
       if (legacyId) localToCloud.set(legacyId, found.$id);
       if (old.photo) savePhoto(found.$id, old.photo);
-      продолжить;
+      continue;
     }
 
-    const rowId = makeLegacyId("oldp_", HeritageId || old.name);
+    const rowId = makeLegacyId("oldp_", legacyId || old.name);
 
     try {
       const created = await tablesDB.createRow({
@@ -226,7 +220,7 @@ function mapSale(row) {
         tableId: TABLE_ID,
         rowId,
         data: productData({
-          ...старый,
+          ...old,
           legacyId
         })
       });
@@ -235,19 +229,19 @@ function mapSale(row) {
       if (legacyId) localToCloud.set(legacyId, created.$id);
       if (old.photo) savePhoto(created.$id, old.photo);
     } catch (error) {
-      если (legacyId) {
+      if (legacyId) {
         const alreadyCreated = productRows.find(row => row.$id === rowId);
         if (alreadyCreated) localToCloud.set(legacyId, rowId);
-        иначе выбросить ошибку;
+        else throw error;
       }
     }
   }
 
   // Переносим старую историю продаж.
-  // Остатки снова не сокращаются: они уже сохранены в товарах.
+  // Остатки повторно не уменьшаем: они уже сохранены в товарах.
   for (const old of oldSales) {
     const legacySaleId = String(old.id || "");
-    если (!legacySaleId) продолжить;
+    if (!legacySaleId) continue;
 
     const rowId = makeLegacyId("olds_", legacySaleId);
 
@@ -255,7 +249,7 @@ function mapSale(row) {
 
     let cloudProductId = localToCloud.get(String(old.productId || ""));
 
-    если (!cloudProductId) {
+    if (!cloudProductId) {
       const found = productRows.find(row =>
         String(row.name || "").trim().toLowerCase() ===
         String(old.productName || "").trim().toLowerCase()
@@ -283,7 +277,7 @@ function updateSummary() {
   const totalProducts = products.length;
 
   const totalQuantity = products.reduce(
-    (сумма, p) => сумма + Число(p.количество || 0), 0
+    (sum, p) => sum + Number(p.quantity || 0), 0
   );
 
   const stockValue = products.reduce(
@@ -301,7 +295,7 @@ function updateSummary() {
 }
 
 function showProducts() {
-  Если (загрузка) вернуть;
+  if (loading) return;
 
   const search = searchInput.value.trim().toLowerCase();
 
@@ -314,7 +308,7 @@ function showProducts() {
 
   updateSummary();
 
-  если (!filtered.length) {
+  if (!filtered.length) {
     productList.innerHTML = products.length
       ? '<p class="empty-message">Ничего не найдено.</p>'
       : '<p class="empty-message">Пока товаров нет. Нажми «Новый товар».</p>';
@@ -323,7 +317,7 @@ function showProducts() {
 
   productList.innerHTML = filtered.map(({ product, index }) => {
     const photo = product.photo
-      ? `<img class="product-photo" src="${safeText(product.photo)}" alt="Фото товар">`
+      ? `<img class="product-photo" src="${safeText(product.photo)}" alt="Фото товара">`
       : '<div class="product-photo"></div>';
 
     const quantity = Number(product.quantity || 0);
@@ -335,11 +329,11 @@ function showProducts() {
         <div class="product-info">
           <h3>${safeText(product.name)}</h3>
           <p>Категория: ${safeText(product.category)}</p>
-          <p>Совет: ${product.type === "уникальный" ? "Уникальное изделие" : "Обычный товар"</p>
+          <p>Тип: ${product.type === "unique" ? "Уникальное изделие" : "Обычный товар"}</p>
           <p>Закупка: ${money(product.buyPrice)}</p>
           <p>Продажа: ${money(product.sellPrice)}</p>
           <p class="${lowStock ? "low-stock" : ""}">
-            Остаток: ${quantity} шт. ${lowStock ? «— мало товара!» : ""}
+            Остаток: ${quantity} шт. ${lowStock ? "— мало товара!" : ""}
           </p>
           <div class="product-actions">
             <button class="sell-button" data-action="sell" data-index="${index}">Продать</button>
@@ -357,20 +351,20 @@ function showForm(index = null) {
   const isEditing = index !== null;
 
   const product = isEditing ? products[index] : {
-    имя: "",
-    категория: "",
+    name: "",
+    category: "",
     buyPrice: "",
     sellPrice: "",
-    Количество: 1,
-    тип: "обычный",
-    фото: ""
+    quantity: 1,
+    type: "ordinary",
+    photo: ""
   };
 
   currentPhoto = product.photo || "";
 
   productList.innerHTML = `
     <div class="product-form">
-      <h3>${isEditing ? "Редактировать товар" : "Новый товар"</h3>
+      <h3>${isEditing ? "Редактировать товар" : "Новый товар"}</h3>
 
       <label for="productName">Название товара</label>
       <input id="productName" type="text" value="${safeText(product.name)}">
@@ -401,7 +395,7 @@ function showForm(index = null) {
         style="display:${currentPhoto ? "block" : "none"}">
 
       <div class="form-actions">
-        <button id="saveProduct" class="save-button">${isEditing ? "Сохранить изменения" : "Сохранить товар"</button>
+        <button id="saveProduct" class="save-button">${isEditing ? "Сохранить изменения" : "Сохранить товар"}</button>
         <button id="cancelForm" class="cancel-button">Отмена</button>
       </div>
     </div>
@@ -409,10 +403,10 @@ function showForm(index = null) {
 
   document.getElementById("productPhoto").addEventListener("change", function() {
     const file = this.files[0];
-    если (!файл) вернуть;
+    if (!file) return;
 
-    если (!file.type.startsWith("image/")) {
-      alert(" регулярные сообщения изображения.");
+    if (!file.type.startsWith("image/")) {
+      alert("Выбери файл изображения.");
       return;
     }
 
@@ -430,7 +424,7 @@ function showForm(index = null) {
         canvas.height = Math.round(image.height * scale);
 
         canvas.getContext("2d").drawImage(
-          изображение, 0, 0, canvas.width, canvas.height
+          image, 0, 0, canvas.width, canvas.height
         );
 
         currentPhoto = canvas.toDataURL("image/jpeg", 0.75);
@@ -460,25 +454,25 @@ function showForm(index = null) {
     let quantity = Number(quantityValue);
     const type = document.getElementById("productType").value;
 
-    если (
+    if (
       !name || !category || buyValue === "" || sellValue === "" ||
       quantityValue === "" || !Number.isFinite(buyPrice) ||
       !Number.isFinite(sellPrice) || !Number.isInteger(quantity) ||
-      цена покупки < 0 || цена продажи < 0 || количество < 1
+      buyPrice < 0 || sellPrice < 0 || quantity < 1
     ) {
       alert("Проверь поля. Количество должно быть целым числом больше нуля.");
       return;
     }
 
-    если (type === "unique") quantity = 1;
+    if (type === "unique") quantity = 1;
 
     const button = document.getElementById("saveProduct");
     button.disabled = true;
     button.textContent = "Сохраняем...";
 
     const newProduct = {
-      название, категория, цена покупки, цена продажи, количество, тип,
-      Фото: currentPhoto
+      name, category, buyPrice, sellPrice, quantity, type,
+      photo: currentPhoto
     };
 
     try {
@@ -531,9 +525,9 @@ function showSaleForm(index) {
 
   productList.innerHTML = `
     <div class="product-form">
-      <h3>Продажа товар</h3>
+      <h3>Продажа товара</h3>
       <p><strong>${safeText(product.name)}</strong></p>
-      <p>Цена заблокировки: ${money(product.sellPrice)</p>
+      <p>Цена за единицу: ${money(product.sellPrice)}</p>
       <p>Доступно: ${maxQuantity} шт.</p>
       <label for="saleQuantity">Количество</label>
       <input id="saleQuantity" type="number" min="1" max="${maxQuantity}"
@@ -553,7 +547,7 @@ function showSaleForm(index) {
       : Number(document.getElementById("saleQuantity").value);
 
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > Number(product.quantity)) {
-      alert("Проверка количества. На складе недостаточно товара.");
+      alert("Проверь количество. На складе недостаточно товара.");
       return;
     }
 
@@ -566,12 +560,12 @@ function showSaleForm(index) {
     const sale = {
       productId: product.id,
       productName: product.name,
-      количество,
+      quantity,
       unitPrice: Number(product.sellPrice),
       unitCostAtSale: Number(product.buyPrice),
-      Итого: Число(продукт.цена продажи) * количество,
-      дата: новый Date().toISOString(),
-      отменено: false
+      total: Number(product.sellPrice) * quantity,
+      date: new Date().toISOString(),
+      cancelled: false
     };
 
     try {
@@ -579,7 +573,7 @@ function showSaleForm(index) {
         databaseId: DATABASE_ID,
         tableId: TABLE_ID,
         rowId: product.id,
-        данные: productData({ ...product, quantity: newQuantity })
+        data: productData({ ...product, quantity: newQuantity })
       });
 
       try {
@@ -594,9 +588,9 @@ function showSaleForm(index) {
           databaseId: DATABASE_ID,
           tableId: TABLE_ID,
           rowId: product.id,
-          данные: productData({ ...product, quantity: oldQuantity })
+          data: productData({ ...product, quantity: oldQuantity })
         });
-        выдать ошибку;
+        throw error;
       }
 
       await refreshData();
@@ -613,31 +607,31 @@ function showSaleForm(index) {
 function showSales() {
   updateSummary();
 
-  если (!sales.length) {
-    salesList.innerHTML = '<p class="empty-message">Продажа пока нет.</p>';
+  if (!sales.length) {
+    salesList.innerHTML = '<p class="empty-message">Продаж пока нет.</p>';
     return;
   }
 
-  salesList.innerHTML = sales.map((продажа, индекс) => `
+  salesList.innerHTML = sales.map((sale, index) => `
     <div class="sale-card ${sale.cancelled ? "cancelled" : ""}">
       <h3>${safeText(sale.productName)}</h3>
       <p>Дата: ${formatDate(sale.date)}</p>
       <p>Количество: ${sale.quantity} шт.</p>
-      <p>Цена заблокировки: ${money(sale.unitPrice)</p>
+      <p>Цена за единицу: ${money(sale.unitPrice)}</p>
       <p>Себестоимость за единицу: ${money(sale.unitCostAtSale)}</p>
       <p class="sale-total">Сумма: ${money(sale.total)}</p>
-      <p class="sale-status">${sale.cancelled ? "Продажа закрытия" : "Продажа оформления"</p>
+      <p class="sale-status">${sale.cancelled ? "Продажа отменена" : "Продажа оформлена"}</p>
       ${!sale.cancelled ? `
         <button class="cancel-sale-button"
           data-action="cancel-sale" data-index="${index}">
-          Изменить продажу
+          Отменить продажу
         </button>
       ` : ""}
     </div>
   `).join("");
 }
 
-асинхронная функция cancelSale(index) {
+async function cancelSale(index) {
   const sale = sales[index];
 
   if (!sale || sale.cancelled) return;
@@ -646,7 +640,7 @@ function showSales() {
 
   const product = products.find(item => item.id === sale.productId);
 
-  если (!product) {
+  if (!product) {
     alert("Не найден исходный товар. Восстановить остаток автоматически не удалось.");
     return;
   }
@@ -659,7 +653,7 @@ function showSales() {
       databaseId: DATABASE_ID,
       tableId: TABLE_ID,
       rowId: product.id,
-      данные: productData({ ...product, quantity: newQuantity })
+      data: productData({ ...product, quantity: newQuantity })
     });
 
     try {
@@ -667,9 +661,9 @@ function showSales() {
         databaseId: DATABASE_ID,
         tableId: TABLE_ID,
         rowId: sale.id,
-        данные: saleData({
-          ...распродажа,
-          отменено: true
+        data: saleData({
+          ...sale,
+          cancelled: true
         }, product.id)
       });
     } catch (error) {
@@ -677,9 +671,9 @@ function showSales() {
         databaseId: DATABASE_ID,
         tableId: TABLE_ID,
         rowId: product.id,
-        данные: productData({ ...product, quantity: oldQuantity })
+        data: productData({ ...product, quantity: oldQuantity })
       });
-      выдать ошибку;
+      throw error;
     }
 
     await refreshData();
@@ -690,15 +684,15 @@ function showSales() {
   }
 }
 
-асинхронная функция deleteProduct(index) {
+async function deleteProduct(index) {
   const product = products[index];
 
   const hasActiveSales = sales.some(sale =>
     sale.productId === product.id && !sale.cancelled
   );
 
-  если (hasActiveSales) {
-    alert("Сначала изменения, связанные с продажей. После этого товара можно удалить.");
+  if (hasActiveSales) {
+    alert("Сначала отмени связанные продажи. После этого товар можно удалить.");
     return;
   }
 
@@ -718,14 +712,14 @@ function showSales() {
   }
 }
 
-асинхронная функция refreshData() {
+async function refreshData() {
   const rows = await listAllRows();
 
-  продукты = строки
+  products = rows
     .filter(row => !isSaleRow(row))
     .map(mapProduct);
 
-  продажи = строки
+  sales = rows
     .filter(isSaleRow)
     .map(mapSale)
     .sort((a, b) => new Date(b.date) - new Date(a.date));
@@ -738,7 +732,7 @@ searchInput.addEventListener("input", showProducts);
 
 productList.addEventListener("click", event => {
   const button = event.target.closest("button[data-action]");
-  если (!button) return;
+  if (!button) return;
 
   const index = Number(button.dataset.index);
   if (!Number.isInteger(index) || !products[index]) return;
@@ -750,7 +744,7 @@ productList.addEventListener("click", event => {
 
 salesList.addEventListener("click", event => {
   const button = event.target.closest("button[data-action='cancel-sale']");
-  если (!button) return;
+  if (!button) return;
 
   const index = Number(button.dataset.index);
   if (Number.isInteger(index) && sales[index]) cancelSale(index);
@@ -772,12 +766,12 @@ salesTab.addEventListener("click", () => {
   showSales();
 });
 
-асинхронная функция startWorkshop() {
+async function startWorkshop() {
   try {
     await account.get();
 
     loading = true;
-    ProductList.innerHTML = '<p class="empty-message">Загружаем товары...</p>';
+    productList.innerHTML = '<p class="empty-message">Загружаем товары...</p>';
 
     let rows = await listAllRows();
 
@@ -791,10 +785,10 @@ salesTab.addEventListener("click", () => {
     // Убираем диагностическое сообщение о входе из appwrite.js.
     document.querySelectorAll("div").forEach(element => {
       const style = element.style;
-      если (
+      if (
         style.position === "fixed" &&
         style.zIndex === "99999" &&
-        element.textContent.includes("Успейный вход!")
+        element.textContent.includes("Успешный вход!")
       ) {
         element.remove();
       }
@@ -804,7 +798,7 @@ salesTab.addEventListener("click", () => {
     loading = false;
     console.error("Ошибка запуска мастерской:", error);
     productList.innerHTML =
-      '<p class="empty-message">Не удалось загрузить данные из облаков: ' +
+      '<p class="empty-message">Не удалось загрузить данные из облака: ' +
       safeText(error.message) + '</p>';
   }
 }
