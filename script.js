@@ -26,6 +26,7 @@ const salesList = document.getElementById("salesList");
 let products = [];
 let sales = [];
 let currentPhoto = "";
+let selectedPhotoFile = null;
 let editingIndex = null;
 let loading = true;
 
@@ -106,7 +107,7 @@ function productData(product) {
     prodazha: Number(product.sellPrice || 0),
     kolvo: Number(product.quantity || 0),
     product_type: product.type === "unique" ? "unique" : "ordinary",
-    photo_id: "",
+    photo_id: String(product.photoId || ""),
     record_type: "product",
     product_id: String(product.legacyId || ""),
     product_name: String(product.name || ""),
@@ -161,6 +162,20 @@ function isSaleRow(row) {
 function mapProduct(row) {
   const cache = photoCache();
 
+  let photo = cache[row.$id] || "";
+  const photoId = row.photo_id || "";
+
+  if (photoId) {
+    try {
+      photo = storage.getFileView({
+        bucketId: BUCKET_ID,
+        fileId: photoId
+      }).toString();
+    } catch (error) {
+      console.warn("Не удалось получить фотографию:", error);
+    }
+  }
+
   return {
     id: row.$id,
     name: row.name || "",
@@ -169,7 +184,8 @@ function mapProduct(row) {
     sellPrice: Number(row.prodazha || 0),
     quantity: Number(row.kolvo || 0),
     type: row.product_type === "unique" ? "unique" : "ordinary",
-    photo: cache[row.$id] || ""
+    photo,
+    photoId
   };
 }
 
@@ -367,6 +383,7 @@ function showForm(index = null) {
   };
 
   currentPhoto = product.photo || "";
+  selectedPhotoFile = null;
 
   productList.innerHTML = `
     <div class="product-form">
@@ -407,7 +424,8 @@ function showForm(index = null) {
     </div>
   `;
 
-  document.getElementById("productPhoto").addEventListener("change", function() {
+  document.getElementById("productPhoto")
+  .addEventListener("change", function() {
     const file = this.files[0];
     if (!file) return;
 
@@ -416,6 +434,8 @@ function showForm(index = null) {
       return;
     }
 
+    selectedPhotoFile = file;
+
     const reader = new FileReader();
 
     reader.onload = event => {
@@ -423,14 +443,22 @@ function showForm(index = null) {
 
       image.onload = () => {
         const maxSize = 1000;
-        const scale = Math.min(1, maxSize / Math.max(image.width, image.height));
+        const scale = Math.min(
+          1,
+          maxSize / Math.max(image.width, image.height)
+        );
+
         const canvas = document.createElement("canvas");
 
         canvas.width = Math.round(image.width * scale);
         canvas.height = Math.round(image.height * scale);
 
         canvas.getContext("2d").drawImage(
-          image, 0, 0, canvas.width, canvas.height
+          image,
+          0,
+          0,
+          canvas.width,
+          canvas.height
         );
 
         currentPhoto = canvas.toDataURL("image/jpeg", 0.75);
@@ -476,12 +504,33 @@ function showForm(index = null) {
     button.disabled = true;
     button.textContent = "Сохраняем...";
 
-    const newProduct = {
-      name, category, buyPrice, sellPrice, quantity, type,
-      photo: currentPhoto
-    };
+    const oldPhotoId = editingIndex !== null
+  ? products[editingIndex].photoId || ""
+  : "";
 
+let photoId = oldPhotoId;
+
+const newProduct = {
+  name,
+  category,
+  buyPrice,
+  sellPrice,
+  quantity,
+  type,
+  photo: currentPhoto,
+  photoId
+};
     try {
+      if (selectedPhotoFile) {
+  const uploaded = await storage.createFile({
+    bucketId: BUCKET_ID,
+    fileId: Appwrite.ID.unique(),
+    file: selectedPhotoFile
+  });
+
+  photoId = uploaded.$id;
+  newProduct.photoId = photoId;
+      }
       if (editingIndex !== null) {
         const old = products[editingIndex];
 
