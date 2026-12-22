@@ -1,9 +1,11 @@
+
 const aw = window.workshopAppwrite;
 
 if (!aw || !aw.account || !aw.tablesDB) {
   alert("Не удалось подключиться к Appwrite. Обнови страницу.");
   throw new Error("Appwrite не инициализирован.");
 }
+
 const {
   account,
   tablesDB,
@@ -20,6 +22,7 @@ const salesTab = document.getElementById("salesTab");
 const productsSection = document.getElementById("productsSection");
 const salesSection = document.getElementById("salesSection");
 const salesList = document.getElementById("salesList");
+
 let products = [];
 let sales = [];
 let currentPhoto = "";
@@ -36,6 +39,7 @@ function photoCache() {
     return {};
   }
 }
+
 function savePhoto(id, photo) {
   if (!photo) return;
   const cache = photoCache();
@@ -56,6 +60,7 @@ function safeText(value) {
     "'": "&#039;"
   })[char]);
 }
+
 function money(value) {
   return Number(value || 0).toLocaleString("ru-RU") + " ₽";
 }
@@ -75,6 +80,7 @@ function makeLegacyId(prefix, value) {
 
   return prefix + (hash >>> 0).toString(36);
 }
+
 function localProducts() {
   try {
     const data = JSON.parse(localStorage.getItem("myWorkshopProducts"));
@@ -92,6 +98,7 @@ function localSales() {
     return [];
   }
 }
+
 function productData(product) {
   return {
     name: String(product.name || ""),
@@ -112,10 +119,12 @@ function productData(product) {
     cancelled: false
   };
 }
+
 function saleData(sale, productRowId) {
   const unitPrice = Number(sale.unitPrice || 0);
   const unitCost = Number(sale.unitCostAtSale || 0);
   const quantity = Number(sale.quantity || 0);
+
   return {
     name: String(sale.productName || "Продажа"),
     category: "Продажа",
@@ -135,6 +144,7 @@ function saleData(sale, productRowId) {
     cancelled: Boolean(sale.cancelled)
   };
 }
+
 async function listAllRows() {
   const result = await tablesDB.listRows({
     databaseId: DATABASE_ID,
@@ -154,6 +164,7 @@ function mapProduct(row) {
 
   let photo = cache[row.$id] || "";
   const photoId = row.photo_id || "";
+
   if (photoId) {
     try {
       photo = storage.getFileView({
@@ -164,6 +175,7 @@ function mapProduct(row) {
       console.warn("Не удалось получить фотографию:", error);
     }
   }
+
   return {
     id: row.$id,
     name: row.name || "",
@@ -176,6 +188,7 @@ function mapProduct(row) {
     photoId
   };
 }
+
 function mapSale(row) {
   return {
     id: row.$id,
@@ -189,6 +202,7 @@ function mapSale(row) {
     cancelled: Boolean(row.cancelled)
   };
 }
+
 async function migrateOldData(rows) {
   const oldProducts = localProducts();
   const oldSales = localSales();
@@ -204,6 +218,7 @@ async function migrateOldData(rows) {
     let found = productRows.find(row =>
       row.product_id && row.product_id === legacyId
     );
+
     if (!found) {
       found = productRows.find(row =>
         String(row.name || "").trim().toLowerCase() ===
@@ -218,7 +233,8 @@ async function migrateOldData(rows) {
       if (old.photo) savePhoto(found.$id, old.photo);
       continue;
     }
-        const rowId = makeLegacyId("oldp_", legacyId || old.name);
+
+    const rowId = makeLegacyId("oldp_", legacyId || old.name);
 
     try {
       const created = await tablesDB.createRow({
@@ -230,6 +246,7 @@ async function migrateOldData(rows) {
           legacyId
         })
       });
+
       productRows.push(created);
       if (legacyId) localToCloud.set(legacyId, created.$id);
       if (old.photo) savePhoto(created.$id, old.photo);
@@ -241,6 +258,7 @@ async function migrateOldData(rows) {
       }
     }
   }
+
   // Переносим старую историю продаж.
   // Остатки повторно не уменьшаем: они уже сохранены в товарах.
   for (const old of oldSales) {
@@ -252,6 +270,7 @@ async function migrateOldData(rows) {
     if (saleRows.some(row => row.$id === rowId)) continue;
 
     let cloudProductId = localToCloud.get(String(old.productId || ""));
+
     if (!cloudProductId) {
       const found = productRows.find(row =>
         String(row.name || "").trim().toLowerCase() ===
@@ -267,6 +286,7 @@ async function migrateOldData(rows) {
         rowId,
         data: saleData(old, cloudProductId)
       });
+
       saleRows.push(created);
     } catch (error) {
       const alreadyCreated = saleRows.some(row => row.$id === rowId);
@@ -285,6 +305,7 @@ function updateSummary() {
   const stockValue = products.reduce(
     (sum, p) => sum + Number(p.buyPrice || 0) * Number(p.quantity || 0), 0
   );
+
   const totalRevenue = sales.reduce(
     (sum, s) => s.cancelled ? sum : sum + Number(s.total || 0), 0
   );
@@ -297,6 +318,7 @@ function updateSummary() {
 
 function showProducts() {
   if (loading) return;
+
   const search = searchInput.value.trim().toLowerCase();
 
   const filtered = products
@@ -307,6 +329,7 @@ function showProducts() {
     );
 
   updateSummary();
+
   if (!filtered.length) {
     productList.innerHTML = products.length
       ? '<p class="empty-message">Ничего не найдено.</p>'
@@ -318,8 +341,10 @@ function showProducts() {
     const photo = product.photo
       ? `<img class="product-photo" src="${safeText(product.photo)}" alt="Фото товара">`
       : '<div class="product-photo"></div>';
+
     const quantity = Number(product.quantity || 0);
     const lowStock = quantity <= 2;
+
     return `
       <div class="product-card">
         ${photo}
@@ -342,6 +367,7 @@ function showProducts() {
     `;
   }).join("");
 }
+
 function showForm(index = null) {
   editingIndex = index;
   const isEditing = index !== null;
@@ -362,11 +388,13 @@ function showForm(index = null) {
   productList.innerHTML = `
     <div class="product-form">
       <h3>${isEditing ? "Редактировать товар" : "Новый товар"}</h3>
+
       <label for="productName">Название товара</label>
       <input id="productName" type="text" value="${safeText(product.name)}">
 
       <label for="productCategory">Категория</label>
       <input id="productCategory" type="text" value="${safeText(product.category)}">
+
       <label for="productType">Тип товара</label>
       <select id="productType">
         <option value="ordinary" ${product.type !== "unique" ? "selected" : ""}>Обычный товар</option>
@@ -375,6 +403,7 @@ function showForm(index = null) {
 
       <label for="buyPrice">Закупочная цена (₽)</label>
       <input id="buyPrice" type="number" min="0" step="0.01" value="${product.buyPrice}">
+
       <label for="sellPrice">Цена продажи (₽)</label>
       <input id="sellPrice" type="number" min="0" step="0.01" value="${product.sellPrice}">
 
@@ -383,6 +412,7 @@ function showForm(index = null) {
 
       <label for="productPhoto">Фотография товара</label>
       <input id="productPhoto" type="file" accept="image/*">
+
       <img id="photoPreview" class="photo-preview"
         src="${currentPhoto || ""}" alt="Предпросмотр фото"
         style="display:${currentPhoto ? "block" : "none"}">
@@ -393,6 +423,7 @@ function showForm(index = null) {
       </div>
     </div>
   `;
+
   document.getElementById("productPhoto")
   .addEventListener("change", function() {
     const file = this.files[0];
@@ -409,6 +440,7 @@ function showForm(index = null) {
 
     reader.onload = event => {
       const image = new Image();
+
       image.onload = () => {
         const maxSize = 1000;
         const scale = Math.min(
@@ -428,6 +460,7 @@ function showForm(index = null) {
           canvas.width,
           canvas.height
         );
+
         currentPhoto = canvas.toDataURL("image/jpeg", 0.75);
 
         const preview = document.getElementById("photoPreview");
@@ -442,16 +475,19 @@ function showForm(index = null) {
   });
 
   document.getElementById("cancelForm").addEventListener("click", showProducts);
+
   document.getElementById("saveProduct").addEventListener("click", async () => {
     const name = document.getElementById("productName").value.trim();
     const category = document.getElementById("productCategory").value.trim();
     const buyValue = document.getElementById("buyPrice").value;
     const sellValue = document.getElementById("sellPrice").value;
     const quantityValue = document.getElementById("quantity").value;
+
     const buyPrice = Number(buyValue);
     const sellPrice = Number(sellValue);
     let quantity = Number(quantityValue);
     const type = document.getElementById("productType").value;
+
     if (
       !name || !category || buyValue === "" || sellValue === "" ||
       quantityValue === "" || !Number.isFinite(buyPrice) ||
@@ -463,6 +499,7 @@ function showForm(index = null) {
     }
 
     if (type === "unique") quantity = 1;
+
     const button = document.getElementById("saveProduct");
     button.disabled = true;
     button.textContent = "Сохраняем...";
@@ -472,6 +509,7 @@ function showForm(index = null) {
   : "";
 
 let photoId = oldPhotoId;
+
 const newProduct = {
   name,
   category,
@@ -495,12 +533,14 @@ const newProduct = {
       }
       if (editingIndex !== null) {
         const old = products[editingIndex];
+
         await tablesDB.updateRow({
           databaseId: DATABASE_ID,
           tableId: TABLE_ID,
           rowId: old.id,
           data: productData(newProduct)
         });
+
         newProduct.id = old.id;
         savePhoto(old.id, currentPhoto);
         products[editingIndex] = newProduct;
@@ -516,6 +556,7 @@ const newProduct = {
         savePhoto(created.$id, currentPhoto);
         products.push(newProduct);
       }
+
       showProducts();
     } catch (error) {
       console.error(error);
@@ -536,6 +577,7 @@ function showSaleForm(index) {
 
   const isUnique = product.type === "unique";
   const maxQuantity = Number(product.quantity);
+
   productList.innerHTML = `
     <div class="product-form">
       <h3>Продажа товара</h3>
@@ -551,6 +593,7 @@ function showSaleForm(index) {
       </div>
     </div>
   `;
+
   document.getElementById("cancelSaleForm").addEventListener("click", showProducts);
 
   document.getElementById("confirmSale").addEventListener("click", async () => {
@@ -562,6 +605,7 @@ function showSaleForm(index) {
       alert("Проверь количество. На складе недостаточно товара.");
       return;
     }
+
     const button = document.getElementById("confirmSale");
     button.disabled = true;
 
@@ -578,6 +622,7 @@ function showSaleForm(index) {
       date: new Date().toISOString(),
       cancelled: false
     };
+
     try {
       await tablesDB.updateRow({
         databaseId: DATABASE_ID,
@@ -585,6 +630,7 @@ function showSaleForm(index) {
         rowId: product.id,
         data: productData({ ...product, quantity: newQuantity })
       });
+
       try {
         await tablesDB.createRow({
           databaseId: DATABASE_ID,
@@ -601,6 +647,7 @@ function showSaleForm(index) {
         });
         throw error;
       }
+
       await refreshData();
       showProducts();
       alert("Продажа оформлена!");
@@ -611,6 +658,7 @@ function showSaleForm(index) {
     }
   });
 }
+
 function showSales() {
   updateSummary();
 
@@ -618,6 +666,7 @@ function showSales() {
     salesList.innerHTML = '<p class="empty-message">Продаж пока нет.</p>';
     return;
   }
+
   salesList.innerHTML = sales.map((sale, index) => `
     <div class="sale-card ${sale.cancelled ? "cancelled" : ""}">
       <h3>${safeText(sale.productName)}</h3>
@@ -636,6 +685,7 @@ function showSales() {
     </div>
   `).join("");
 }
+
 async function cancelSale(index) {
   const sale = sales[index];
 
@@ -652,6 +702,7 @@ async function cancelSale(index) {
 
   const oldQuantity = Number(product.quantity);
   const newQuantity = oldQuantity + Number(sale.quantity);
+
   try {
     await tablesDB.updateRow({
       databaseId: DATABASE_ID,
@@ -659,6 +710,7 @@ async function cancelSale(index) {
       rowId: product.id,
       data: productData({ ...product, quantity: newQuantity })
     });
+
     try {
       await tablesDB.updateRow({
         databaseId: DATABASE_ID,
@@ -678,6 +730,7 @@ async function cancelSale(index) {
       });
       throw error;
     }
+
     await refreshData();
     showSales();
   } catch (error) {
@@ -699,6 +752,7 @@ async function deleteProduct(index) {
   }
 
   if (!confirm("Точно удалить этот товар?")) return;
+
   try {
     await tablesDB.deleteRow({
       databaseId: DATABASE_ID,
@@ -719,6 +773,7 @@ async function refreshData() {
   products = rows
     .filter(row => !isSaleRow(row))
     .map(mapProduct);
+
   sales = rows
     .filter(isSaleRow)
     .map(mapSale)
@@ -736,6 +791,7 @@ productList.addEventListener("click", event => {
 
   const index = Number(button.dataset.index);
   if (!Number.isInteger(index) || !products[index]) return;
+
   if (button.dataset.action === "edit") showForm(index);
   if (button.dataset.action === "sell") showSaleForm(index);
   if (button.dataset.action === "delete") deleteProduct(index);
@@ -748,6 +804,7 @@ salesList.addEventListener("click", event => {
   const index = Number(button.dataset.index);
   if (Number.isInteger(index) && sales[index]) cancelSale(index);
 });
+
 productsTab.addEventListener("click", () => {
   productsSection.hidden = false;
   salesSection.hidden = true;
@@ -767,6 +824,7 @@ salesTab.addEventListener("click", () => {
 async function startWorkshop() {
   try {
     await account.get();
+
     loading = true;
     productList.innerHTML = '<p class="empty-message">Загружаем товары...</p>';
 
@@ -778,6 +836,7 @@ async function startWorkshop() {
 
     loading = false;
     showProducts();
+
     // Убираем диагностическое сообщение о входе из appwrite.js.
     document.querySelectorAll("div").forEach(element => {
       const style = element.style;
@@ -789,6 +848,7 @@ async function startWorkshop() {
         element.remove();
       }
     });
+
   } catch (error) {
     loading = false;
     console.error("Ошибка запуска мастерской:", error);
