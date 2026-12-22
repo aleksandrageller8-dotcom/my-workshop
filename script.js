@@ -6,7 +6,7 @@ if (!aw || !aw.account || !aw.tablesDB) {
   throw new Error("Appwrite не инициализирован.");
 }
 
-const { account, tablesDB, DATABASE_ID, TABLE_ID } = aw;
+const { account, tablesDB, storage, DATABASE_ID, TABLE_ID, BUCKET_ID } = aw;
 
 const addButton = document.getElementById("addProduct");
 const productList = document.getElementById("productList");
@@ -20,6 +20,7 @@ const salesList = document.getElementById("salesList");
 let products = [];
 let sales = [];
 let currentPhoto = "";
+let selectedPhotoChanged = false;
 let editingIndex = null;
 let loading = true;
 
@@ -41,6 +42,54 @@ function savePhoto(id, photo) {
     localStorage.setItem(PHOTO_KEY, JSON.stringify(cache));
   } catch (error) {
     console.warn("Не удалось сохранить фотографию локально.", error);
+  }
+}
+
+async function uploadPhoto(dataUrl) {
+  if (!storage || !BUCKET_ID) {
+    throw new Error("Облачное хранилище фотографий не подключено.");
+  }
+
+  const response = await fetch(dataUrl);
+  const blob = await response.blob();
+  const file = new File([blob], "product-photo.jpg", {
+    type: blob.type || "image/jpeg"
+  });
+
+  const uploaded = await storage.createFile({
+    bucketId: BUCKET_ID,
+    fileId: Appwrite.ID.unique(),
+    file
+  });
+
+  return uploaded.$id;
+}
+
+async function migrateCachedPhotos(rows) {
+  if (!storage || !BUCKET_ID) return;
+
+  const cache = photoCache();
+
+  for (const row of rows) {
+    if (isSaleRow(row) || row.photo_id) continue;
+
+    const oldPhoto = cache[row.$id];
+    if (!oldPhoto || !oldPhoto.startsWith("data:image/")) continue;
+
+    try {
+      const photoId = await uploadPhoto(oldPhoto);
+
+      await tablesDB.updateRow({
+        databaseId: DATABASE_ID,
+        tableId: TABLE_ID,
+        rowId: row.$id,
+        data: { photo_id: photoId }
+      });
+
+      row.photo_id = photoId;
+    } catch (error) {
+      console.warn("Не удалось перенести фотографию товара " + row.name, error);
+    }
   }
 }
 
@@ -100,7 +149,7 @@ function productData(product) {
     prodazha: Number(product.sellPrice || 0),
     kolvo: Number(product.quantity || 0),
     product_type: product.type === "unique" ? "unique" : "ordinary",
-    photo_id: "",
+    photo_id: String(product.photoId || ""),
     record_type: "product",
     product_id: String(product.legacyId || ""),
     product_name: String(product.name || ""),
@@ -163,7 +212,10 @@ function mapProduct(row) {
     sellPrice: Number(row.prodazha || 0),
     quantity: Number(row.kolvo || 0),
     type: row.product_type === "unique" ? "unique" : "ordinary",
-    photo: cache[row.$id] || ""
+    photoId: row.photo_id || "",
+    photo: row.photo_id && storage && BUCKET_ID
+      ? storage.getFileView({ bucketId: BUCKET_ID, fileId: row.photo_id })
+      : (cache[row.$id] || "")
   };
 }
 
@@ -361,6 +413,7 @@ function showForm(index = null) {
   };
 
   currentPhoto = product.photo || "";
+  selectedPhotoChanged = false;
 
   productList.innerHTML = `
     <div class="product-form">
@@ -428,6 +481,7 @@ function showForm(index = null) {
         );
 
         currentPhoto = canvas.toDataURL("image/jpeg", 0.75);
+        selectedPhotoChanged = true;
 
         const preview = document.getElementById("photoPreview");
         preview.src = currentPhoto;
@@ -472,10 +526,17 @@ function showForm(index = null) {
 
     const newProduct = {
       name, category, buyPrice, sellPrice, quantity, type,
-      photo: currentPhoto
+      photo: currentPhoto,
+      photoId: editingIndex !== null ? (products[editingIndex].photoId || "") : ""
     };
 
     try {
+      if (currentPhoto.startsWith("data:image/") &&
+          (selectedPhotoChanged || !newProduct.photoId)) {
+        button.textContent = "Загружаем фото...";
+        newProduct.photoId = await uploadPhoto(currentPhoto);
+      }
+
       if (editingIndex !== null) {
         const old = products[editingIndex];
 
@@ -487,7 +548,7 @@ function showForm(index = null) {
         });
 
         newProduct.id = old.id;
-        savePhoto(old.id, currentPhoto);
+        if (currentPhoto.startsWith("data:image/")) savePhoto(old.id, currentPhoto);
         products[editingIndex] = newProduct;
       } else {
         const created = await tablesDB.createRow({
@@ -498,7 +559,7 @@ function showForm(index = null) {
         });
 
         newProduct.id = created.$id;
-        savePhoto(created.$id, currentPhoto);
+        if (currentPhoto.startsWith("data:image/")) savePhoto(created.$id, currentPhoto);
         products.push(newProduct);
       }
 
@@ -775,7 +836,7 @@ async function startWorkshop() {
 
     let rows = await listAllRows();
 
-    //await migrateOldData(rows);
+    await migrateCachedPhotos(rows);
 
     await refreshData();
 
