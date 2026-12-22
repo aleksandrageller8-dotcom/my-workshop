@@ -1,4 +1,3 @@
-
 const aw = window.workshopAppwrite;
 
 if (!aw || !aw.account || !aw.tablesDB) {
@@ -14,6 +13,7 @@ const {
   TABLE_ID,
   BUCKET_ID
 } = aw;
+
 const addButton = document.getElementById("addProduct");
 const productList = document.getElementById("productList");
 const searchInput = document.getElementById("searchInput");
@@ -165,7 +165,7 @@ function mapProduct(row) {
   let photo = cache[row.$id] || "";
   const photoId = row.photo_id || "";
 
-  if (photoId) {
+  if (photoId && storage && BUCKET_ID) {
     try {
       photo = storage.getFileView({
         bucketId: BUCKET_ID,
@@ -202,7 +202,6 @@ function mapSale(row) {
     cancelled: Boolean(row.cancelled)
   };
 }
-
 async function migrateOldData(rows) {
   const oldProducts = localProducts();
   const oldSales = localSales();
@@ -212,9 +211,9 @@ async function migrateOldData(rows) {
 
   const localToCloud = new Map();
 
-  // Переносим старые товары без создания повторных записей.
   for (const old of oldProducts) {
     const legacyId = String(old.id || "");
+
     let found = productRows.find(row =>
       row.product_id && row.product_id === legacyId
     );
@@ -251,16 +250,15 @@ async function migrateOldData(rows) {
       if (legacyId) localToCloud.set(legacyId, created.$id);
       if (old.photo) savePhoto(created.$id, old.photo);
     } catch (error) {
-      if (legacyId) {
-        const alreadyCreated = productRows.find(row => row.$id === rowId);
-        if (alreadyCreated) localToCloud.set(legacyId, rowId);
-        else throw error;
+      const alreadyCreated = productRows.find(row => row.$id === rowId);
+      if (legacyId && alreadyCreated) {
+        localToCloud.set(legacyId, rowId);
+      } else {
+        throw error;
       }
     }
   }
 
-  // Переносим старую историю продаж.
-  // Остатки повторно не уменьшаем: они уже сохранены в товарах.
   for (const old of oldSales) {
     const legacySaleId = String(old.id || "");
     if (!legacySaleId) continue;
@@ -274,8 +272,9 @@ async function migrateOldData(rows) {
     if (!cloudProductId) {
       const found = productRows.find(row =>
         String(row.name || "").trim().toLowerCase() ===
-        String(old.productName || "").trim().toLowerCase()
+          String(old.productName || "").trim().toLowerCase()
       );
+
       if (found) cloudProductId = found.$id;
     }
 
@@ -379,7 +378,8 @@ function showForm(index = null) {
     sellPrice: "",
     quantity: 1,
     type: "ordinary",
-    photo: ""
+    photo: "",
+    photoId: ""
   };
 
   currentPhoto = product.photo || "";
@@ -425,146 +425,164 @@ function showForm(index = null) {
   `;
 
   document.getElementById("productPhoto")
-  .addEventListener("change", function() {
-    const file = this.files[0];
-    if (!file) return;
+    .addEventListener("change", function() {
+      const file = this.files[0];
+      if (!file) return;
 
-    if (!file.type.startsWith("image/")) {
-      alert("Выбери файл изображения.");
-      return;
-    }
+      if (!file.type.startsWith("image/")) {
+        alert("Выбери файл изображения.");
+        return;
+      }
 
-    selectedPhotoFile = file;
+      selectedPhotoFile = file;
 
-    const reader = new FileReader();
+      const reader = new FileReader();
 
-    reader.onload = event => {
-      const image = new Image();
+      reader.onload = event => {
+        const image = new Image();
 
-      image.onload = () => {
-        const maxSize = 1000;
-        const scale = Math.min(
-          1,
-          maxSize / Math.max(image.width, image.height)
-        );
+        image.onload = () => {
+          const maxSize = 1000;
+          const scale = Math.min(
+            1,
+            maxSize / Math.max(image.width, image.height)
+          );
 
-        const canvas = document.createElement("canvas");
+          const canvas = document.createElement("canvas");
 
-        canvas.width = Math.round(image.width * scale);
-        canvas.height = Math.round(image.height * scale);
+          canvas.width = Math.round(image.width * scale);
+          canvas.height = Math.round(image.height * scale);
 
-        canvas.getContext("2d").drawImage(
-          image,
-          0,
-          0,
-          canvas.width,
-          canvas.height
-        );
+          canvas.getContext("2d").drawImage(
+            image,
+            0,
+            0,
+            canvas.width,
+            canvas.height
+          );
 
-        currentPhoto = canvas.toDataURL("image/jpeg", 0.75);
+          currentPhoto = canvas.toDataURL("image/jpeg", 0.75);
 
-        const preview = document.getElementById("photoPreview");
-        preview.src = currentPhoto;
-        preview.style.display = "block";
+          const preview = document.getElementById("photoPreview");
+          preview.src = currentPhoto;
+          preview.style.display = "block";
+        };
+
+        image.src = event.target.result;
       };
 
-      image.src = event.target.result;
-    };
+      reader.readAsDataURL(file);
+    });
+    document.getElementById("cancelForm")
+    .addEventListener("click", showProducts);
 
-    reader.readAsDataURL(file);
-  });
+  document.getElementById("saveProduct")
+    .addEventListener("click", async () => {
+      const name = document.getElementById("productName").value.trim();
+      const category = document.getElementById("productCategory").value.trim();
+      const buyValue = document.getElementById("buyPrice").value;
+      const sellValue = document.getElementById("sellPrice").value;
+      const quantityValue = document.getElementById("quantity").value;
 
-  document.getElementById("cancelForm").addEventListener("click", showProducts);
+      const buyPrice = Number(buyValue);
+      const sellPrice = Number(sellValue);
+      let quantity = Number(quantityValue);
+      const type = document.getElementById("productType").value;
 
-  document.getElementById("saveProduct").addEventListener("click", async () => {
-    const name = document.getElementById("productName").value.trim();
-    const category = document.getElementById("productCategory").value.trim();
-    const buyValue = document.getElementById("buyPrice").value;
-    const sellValue = document.getElementById("sellPrice").value;
-    const quantityValue = document.getElementById("quantity").value;
-
-    const buyPrice = Number(buyValue);
-    const sellPrice = Number(sellValue);
-    let quantity = Number(quantityValue);
-    const type = document.getElementById("productType").value;
-
-    if (
-      !name || !category || buyValue === "" || sellValue === "" ||
-      quantityValue === "" || !Number.isFinite(buyPrice) ||
-      !Number.isFinite(sellPrice) || !Number.isInteger(quantity) ||
-      buyPrice < 0 || sellPrice < 0 || quantity < 1
-    ) {
-      alert("Проверь поля. Количество должно быть целым числом больше нуля.");
-      return;
-    }
-
-    if (type === "unique") quantity = 1;
-
-    const button = document.getElementById("saveProduct");
-    button.disabled = true;
-    button.textContent = "Сохраняем...";
-
-    const oldPhotoId = editingIndex !== null
-  ? products[editingIndex].photoId || ""
-  : "";
-
-let photoId = oldPhotoId;
-
-const newProduct = {
-  name,
-  category,
-  buyPrice,
-  sellPrice,
-  quantity,
-  type,
-  photo: currentPhoto,
-  photoId
-};
-    try {
-      if (selectedPhotoFile) {
-  const uploaded = await storage.createFile({
-    bucketId: BUCKET_ID,
-    fileId: Appwrite.ID.unique(),
-    file: selectedPhotoFile
-  });
-
-  photoId = uploaded.$id;
-  newProduct.photoId = photoId;
-      }
-      if (editingIndex !== null) {
-        const old = products[editingIndex];
-
-        await tablesDB.updateRow({
-          databaseId: DATABASE_ID,
-          tableId: TABLE_ID,
-          rowId: old.id,
-          data: productData(newProduct)
-        });
-
-        newProduct.id = old.id;
-        savePhoto(old.id, currentPhoto);
-        products[editingIndex] = newProduct;
-      } else {
-        const created = await tablesDB.createRow({
-          databaseId: DATABASE_ID,
-          tableId: TABLE_ID,
-          rowId: Appwrite.ID.unique(),
-          data: productData(newProduct)
-        });
-
-        newProduct.id = created.$id;
-        savePhoto(created.$id, currentPhoto);
-        products.push(newProduct);
+      if (
+        !name || !category || buyValue === "" || sellValue === "" ||
+        quantityValue === "" || !Number.isFinite(buyPrice) ||
+        !Number.isFinite(sellPrice) || !Number.isInteger(quantity) ||
+        buyPrice < 0 || sellPrice < 0 || quantity < 1
+      ) {
+        alert("Проверь поля. Количество должно быть целым числом больше нуля.");
+        return;
       }
 
-      showProducts();
-    } catch (error) {
-      console.error(error);
-      alert("Не удалось сохранить товар: " + error.message);
-      button.disabled = false;
-      button.textContent = "Повторить сохранение";
-    }
-  });
+      if (type === "unique") quantity = 1;
+
+      const button = document.getElementById("saveProduct");
+      button.disabled = true;
+      button.textContent = "Сохраняем...";
+
+      const oldPhotoId = editingIndex !== null
+        ? products[editingIndex].photoId || ""
+        : "";
+
+      let photoId = oldPhotoId;
+
+      const newProduct = {
+        name,
+        category,
+        buyPrice,
+        sellPrice,
+        quantity,
+        type,
+        photo: currentPhoto,
+        photoId
+      };
+
+      try {
+        if (!storage || !BUCKET_ID) {
+          throw new Error("Не подключено облачное хранилище фотографий.");
+        }
+
+        if (selectedPhotoFile) {
+          button.textContent = "Загружаем фотографию...";
+
+          const uploaded = await storage.createFile({
+            bucketId: BUCKET_ID,
+            fileId: Appwrite.ID.unique(),
+            file: selectedPhotoFile
+          });
+
+          photoId = uploaded.$id;
+          newProduct.photoId = photoId;
+
+          console.log("Фотография загружена в Appwrite:", photoId);
+        }
+
+        button.textContent = "Сохраняем товар...";
+
+        if (editingIndex !== null) {
+          const old = products[editingIndex];
+
+          await tablesDB.updateRow({
+            databaseId: DATABASE_ID,
+            tableId: TABLE_ID,
+            rowId: old.id,
+            data: productData(newProduct)
+          });
+
+          newProduct.id = old.id;
+          savePhoto(old.id, currentPhoto);
+          products[editingIndex] = newProduct;
+        } else {
+          const created = await tablesDB.createRow({
+            databaseId: DATABASE_ID,
+            tableId: TABLE_ID,
+            rowId: Appwrite.ID.unique(),
+            data: productData(newProduct)
+          });
+
+          newProduct.id = created.$id;
+          savePhoto(created.$id, currentPhoto);
+          products.push(newProduct);
+        }
+
+        showProducts();
+      } catch (error) {
+        console.error("Ошибка сохранения товара или фотографии:", error);
+
+        alert(
+          "Не удалось сохранить товар или загрузить фотографию.\n\n" +
+          error.message
+        );
+
+        button.disabled = false;
+        button.textContent = "Повторить сохранение";
+      }
+    });
 }
 
 function showSaleForm(index) {
@@ -594,71 +612,77 @@ function showSaleForm(index) {
     </div>
   `;
 
-  document.getElementById("cancelSaleForm").addEventListener("click", showProducts);
+  document.getElementById("cancelSaleForm")
+    .addEventListener("click", showProducts);
 
-  document.getElementById("confirmSale").addEventListener("click", async () => {
-    const quantity = isUnique
-      ? 1
-      : Number(document.getElementById("saleQuantity").value);
+  document.getElementById("confirmSale")
+    .addEventListener("click", async () => {
+      const quantity = isUnique
+        ? 1
+        : Number(document.getElementById("saleQuantity").value);
 
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > Number(product.quantity)) {
-      alert("Проверь количество. На складе недостаточно товара.");
-      return;
-    }
+      if (
+        !Number.isInteger(quantity) ||
+        quantity < 1 ||
+        quantity > Number(product.quantity)
+      ) {
+        alert("Проверь количество. На складе недостаточно товара.");
+        return;
+      }
 
-    const button = document.getElementById("confirmSale");
-    button.disabled = true;
+      const button = document.getElementById("confirmSale");
+      button.disabled = true;
 
-    const oldQuantity = Number(product.quantity);
-    const newQuantity = oldQuantity - quantity;
+      const oldQuantity = Number(product.quantity);
+      const newQuantity = oldQuantity - quantity;
 
-    const sale = {
-      productId: product.id,
-      productName: product.name,
-      quantity,
-      unitPrice: Number(product.sellPrice),
-      unitCostAtSale: Number(product.buyPrice),
-      total: Number(product.sellPrice) * quantity,
-      date: new Date().toISOString(),
-      cancelled: false
-    };
-
-    try {
-      await tablesDB.updateRow({
-        databaseId: DATABASE_ID,
-        tableId: TABLE_ID,
-        rowId: product.id,
-        data: productData({ ...product, quantity: newQuantity })
-      });
+      const sale = {
+        productId: product.id,
+        productName: product.name,
+        quantity,
+        unitPrice: Number(product.sellPrice),
+        unitCostAtSale: Number(product.buyPrice),
+        total: Number(product.sellPrice) * quantity,
+        date: new Date().toISOString(),
+        cancelled: false
+      };
 
       try {
-        await tablesDB.createRow({
-          databaseId: DATABASE_ID,
-          tableId: TABLE_ID,
-          rowId: Appwrite.ID.unique(),
-          data: saleData(sale, product.id)
-        });
-      } catch (error) {
         await tablesDB.updateRow({
           databaseId: DATABASE_ID,
           tableId: TABLE_ID,
           rowId: product.id,
-          data: productData({ ...product, quantity: oldQuantity })
+          data: productData({ ...product, quantity: newQuantity })
         });
-        throw error;
+
+        try {
+          await tablesDB.createRow({
+            databaseId: DATABASE_ID,
+            tableId: TABLE_ID,
+            rowId: Appwrite.ID.unique(),
+            data: saleData(sale, product.id)
+          });
+        } catch (error) {
+          await tablesDB.updateRow({
+            databaseId: DATABASE_ID,
+            tableId: TABLE_ID,
+            rowId: product.id,
+            data: productData({ ...product, quantity: oldQuantity })
+          });
+
+          throw error;
+        }
+
+        await refreshData();
+        showProducts();
+        alert("Продажа оформлена!");
+      } catch (error) {
+        console.error(error);
+        alert("Не удалось оформить продажу: " + error.message);
+        button.disabled = false;
       }
-
-      await refreshData();
-      showProducts();
-      alert("Продажа оформлена!");
-    } catch (error) {
-      console.error(error);
-      alert("Не удалось оформить продажу: " + error.message);
-      button.disabled = false;
-    }
-  });
+    });
 }
-
 function showSales() {
   updateSummary();
 
@@ -728,6 +752,7 @@ async function cancelSale(index) {
         rowId: product.id,
         data: productData({ ...product, quantity: oldQuantity })
       });
+
       throw error;
     }
 
@@ -828,18 +853,19 @@ async function startWorkshop() {
     loading = true;
     productList.innerHTML = '<p class="empty-message">Загружаем товары...</p>';
 
-    let rows = await listAllRows();
+    await listAllRows();
 
-    //await migrateOldData(rows);
+    // Миграцию старых данных пока не включаем.
+    // await migrateOldData(rows);
 
     await refreshData();
 
     loading = false;
     showProducts();
 
-    // Убираем диагностическое сообщение о входе из appwrite.js.
     document.querySelectorAll("div").forEach(element => {
       const style = element.style;
+
       if (
         style.position === "fixed" &&
         style.zIndex === "99999" &&
@@ -852,6 +878,7 @@ async function startWorkshop() {
   } catch (error) {
     loading = false;
     console.error("Ошибка запуска мастерской:", error);
+
     productList.innerHTML =
       '<p class="empty-message">Не удалось загрузить данные из облака: ' +
       safeText(error.message) + '</p>';
